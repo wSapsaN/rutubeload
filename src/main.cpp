@@ -122,6 +122,12 @@ void pars_linkResolution(std::vector<std::string> &link, const std::string &res)
     {
       if (!link.empty() && get_last_n_chars(link.back(), 11) == get_last_n_chars(tmp, 11))
       {
+        /*
+          Links to chunks of the same quality are usually provided in pairs. 
+          However, I believe it is important to verify how quickly the video downloads.
+          For this reason, the connection speed to the hosts via TCP is tested here.
+        */
+
         std::string dns1, dns2;
         ret_dns(link.back(), dns1);
         ret_dns(tmp, dns2);
@@ -134,7 +140,6 @@ void pars_linkResolution(std::vector<std::string> &link, const std::string &res)
           link.pop_back();
           link.push_back(tmp);
         }
-        
 
         tmp = "";
         continue;
