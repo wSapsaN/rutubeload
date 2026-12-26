@@ -1,34 +1,119 @@
 #include <iostream>
 #include <fstream>
-#include <cstring>
+#include <unistd.h>
+#include <getopt.h>
 
 #include "headerurl.hpp"
 #include "net_tools.hpp"
 #include "progress_bar.hpp"
 
-bool check_link(std::string link)
-{
-  std::string equal = "https://rutube.ru/video/", tmp = "";
-
-  if (link.size() < equal.size()) return 1;
-
-  for (size_t i = 0; i < equal.size(); i++)
-  {
-    tmp += link[i];
-    if (equal == tmp)
-    {
-      return 0;
-    }
-  }
-
-  return 1;
+bool starts_with(const std::string& str, const std::string& prefix) {
+  if (prefix.size() > str.size()) return false;
+  return str.rfind(prefix, 0) == 0;
 }
 
 void help()
 {
-  std::cout << "\n\t\tExample call: app <url> <filename>" << std::endl;
-  std::cout << "\t\tЕсли наименование файла отсутствует то подставляется 'file.ts'" << std::endl;
-  std::cout << std::endl;
+  printf("Parametrs:\n");
+  printf("-l --link\tThis should be a link to a video.\n");
+  printf("-f --file\tSpecifies the name under which to save the video file.\n");
+  printf("\t\tIf you do not specify a parameter to save the file, the file name will be: file.ts.\n");
+
+  printf("\nExample call:\n");
+  printf("\t$ rutubeload -l <link to video> # this command saved video in file.ts\n");
+  printf("\t$ rutubeload -l <link to video> -f video # this saved video in video.ts\n");
+}
+
+void pars_resolution(std::vector<std::string> &quality, const std::string &res)
+{
+  std::string tmp;
+  std::string resolution = "RESOLUTION=";
+  bool resolution_scrap  = false;
+  bool nextLineFlag      = false;
+
+  for (size_t i = 0; i < res.size(); i++)
+  {
+    if (nextLineFlag)
+    {
+      if (res[i] == '#')
+      {
+        nextLineFlag = false;
+      }
+      continue;
+    }
+
+    if (resolution_scrap)
+    {
+      if (res[i] == ' ' || res[i] == '\n')
+      {
+        resolution_scrap = false;
+
+        if (!quality.empty() && tmp == quality.back())
+        {
+          nextLineFlag = true;
+          tmp = "";
+          continue;
+        }
+
+        quality.push_back(tmp);
+        tmp = "";
+      }
+      tmp += res[i];
+      continue;
+    }
+    
+    tmp += res[i];
+    if (tmp[0] != 'R') tmp = "";
+    if (tmp == resolution)
+    {
+      tmp = "";
+      resolution_scrap = true;
+      continue;
+    } if (tmp.size() > resolution.size()) tmp = "";
+    
+  }
+}
+
+std::string get_last_n_chars(const std::string& s, size_t n) {
+  if (s.empty() || n == 0) return "";
+  
+  if (s.size() <= n) return s;
+
+  return s.substr(s.size() - n, n);
+}
+
+void pars_linkResolution(std::vector<std::string> &link, const std::string &res)
+{
+  bool nextLine = false;
+  std::string tmp = "";
+
+  for (size_t i = 0; i < res.size(); i++)
+  {
+    if (nextLine)
+    {
+      if (res[i] == '\n') nextLine = false;
+      continue;
+    }
+    
+    if (res[i] == '#') nextLine = true;
+
+    if (res[i] == '\n' && !tmp.empty())
+    {
+      if (!link.empty() && get_last_n_chars(link.back(), 11) == get_last_n_chars(tmp, 11))
+      {
+        tmp = "";
+        continue;
+      }
+      
+      link.push_back(tmp);
+      tmp = "";
+    }
+
+    tmp += res[i];
+    if (tmp[0] != 'h') tmp = "";
+
+  }
+  
 }
 
 std::string resolution(std::string res)
@@ -37,50 +122,16 @@ std::string resolution(std::string res)
   // на разрешение, в которых уже по запросу отдаются чанки
 
   std::vector<std::string> quality;
-  std::vector<std::string> link;
+  std::vector<std::string> links;
 
-  unsigned j = 0, select;
-  bool flagl = 0, flagr = 0;
-  std::string tmp;
-  for (size_t i = 0; i < res.size(); i++)
-  {
-    if (res[i] == 'h' || flagl)
-    {
-      flagl = 1;
-      
-      if (res[i] == '\n')
-      {
-        flagl = 0;
-        link.push_back(tmp);
-        tmp = "";
-        continue;
-      }
+  pars_resolution(quality, res);
+  pars_linkResolution(links, res);
 
-      tmp += res[i];
-    }
-
-    if ((res[i] == ',' && res[i+1] == 'R') || flagr)
-    {
-      flagr = 1;
-      j = i+12;
-    
-      if (res[j] == '\n')
-      {
-        flagr = 0;
-        quality.push_back(tmp);
-        tmp = "";
-        continue;
-      }
-
-      tmp += res[j];
-      j++;
-    }
-  }
-  
+  unsigned select;
   std::cout << "Select line: " << std::endl; // выбираем одно из доступных качеств
   for (size_t i = 0; i < quality.size(); i++)
   {
-    std::cout << "[" << i << "]" << " " << quality[i] << " " << link[i] << std::endl;
+    std::cout << "[" << i << "]" << " " << quality[i] << " " << links[i] << std::endl;
   }
   std::cout << std::endl;
 
@@ -89,7 +140,7 @@ std::string resolution(std::string res)
     std::cout << "Select resolution: ";
     std::cin >> select;
 
-    if (select >= link.size())
+    if (select >= links.size())
     {
       std::cout << "\rThe selected resolution does not exist." << std::endl;
       std::cout << "Try again or exit via Ctrl+C." << std::endl;
@@ -97,10 +148,8 @@ std::string resolution(std::string res)
       continue;
     }
     
-    return link[select]; // возвращаем ссылку которая ведет на чанки
+    return links[select]; // возвращаем ссылку которая ведет на чанки
   }
-  
-  // return link[link.size()];
 }
 
 void run(
@@ -117,14 +166,14 @@ void run(
   
   // в ссылке плейлиста другие ссылки, которые указывают на качество.
   // После выбора качества отдаються ссылки на чанки по запросу
-  std::string res = requests(link_to); 
+  std::string res = requests(link_to);
   std::string chunksLink = resolution(res); // разделяем ссылки и не нужные строки, в конце выбираем
   // качество и возвращаем одну ссылку.
 
   std::string chunks = requests(chunksLink); // здесь хранятся все чанки выбранного качества
 
   URL setupCHUNKlink(chunks); // сортируем не нужное
-
+  
   int last_positionTrigger = setupCHUNKlink.count_charset(chunksLink, '/'); // считаем по слешу
   std::string result = setupCHUNKlink.pop_afterCHarBYnum('/', last_positionTrigger, chunksLink); // обрезаем не нужное
 
@@ -150,30 +199,57 @@ void run(
 
 int main(int argc, char* argv[])
 {
-  if (argc == 1 || std::string(argv[1]) == "-h" || std::string(argv[1]) == "--help")
+  if (argc == 1)
   {
     help();
     exit(0);
   }
 
-  if (argc > 3)
-  {
-    std::cout << "Утилита принемает только два параметра." << std::endl;
-    help();
-    exit(-1);
-  }
-
-  std::string link = argv[1];
   std::string filename = "file.ts";
-  if (argv[2]) {
-    filename = argv[2];
-    filename += ".ts";
+  std::string link = "";
+
+  static option long_option[] = {
+    {"file", required_argument, nullptr, 'f'},
+    {"link", required_argument, nullptr, 'l'},
+    {"help", no_argument, nullptr, 'h'},
+    { NULL, 0, NULL, 0}
+  };
+
+  int rez = 0;
+  // opterr = 0;
+  while ((rez = getopt_long(argc, argv, "f:l:h", long_option, NULL)) != -1)
+  {
+    switch (rez)
+    {
+    case 'f':
+      if (optarg) filename = optarg; 
+      break;
+    case 'l':
+      if (optarg) link = optarg;
+      break;
+    case 'h':
+      help();
+      return EXIT_FAILURE;
+    default:
+      break;
+    }
+  }
+  
+  if (link.empty())
+  {
+    fprintf(stderr, "Link is empty.\n");
+    fprintf(stderr, "Use the --help or -h flag for reference.\n");
+    return EXIT_FAILURE;
   }
 
-  if (check_link(link)) {
-    std::cout << "Wrong url - " << link << std::endl;
-    exit(0);
+  if (!starts_with(link, "https://rutube.ru/video/"))
+  {
+    fprintf(stderr, "Invalid url");
+    return EXIT_FAILURE;
   }
+  
+  // printf("File name: %s\n", filename.c_str());
+  // printf("Link: %s\n", link.c_str());
 
   run(link, filename);
 
