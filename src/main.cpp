@@ -6,6 +6,7 @@
 #include "headerurl.hpp"
 #include "net_tools.hpp"
 #include "progress_bar.hpp"
+#include "speed_test.hpp"
 
 bool starts_with(const std::string& str, const std::string& prefix) {
   if (prefix.size() > str.size()) return false;
@@ -82,6 +83,26 @@ std::string get_last_n_chars(const std::string& s, size_t n) {
   return s.substr(s.size() - n, n);
 }
 
+void ret_dns(const std::string &link, std::string &dns)
+{
+  unsigned count_slesh = 0;
+  bool dump_f = false;
+  for (size_t i = 0; i < link.size(); i++)
+  { // https://river-1.rutube.ru/hls-vod/CRsn
+    
+    if (dump_f) {
+      if (link[i] == '/') break;
+
+      dns += link[i];
+      continue;
+    }
+
+    if (link[i] == '/') count_slesh++;
+    if (count_slesh == 2) dump_f = true;
+  }
+  
+}
+
 void pars_linkResolution(std::vector<std::string> &link, const std::string &res)
 {
   bool nextLine = false;
@@ -101,6 +122,20 @@ void pars_linkResolution(std::vector<std::string> &link, const std::string &res)
     {
       if (!link.empty() && get_last_n_chars(link.back(), 11) == get_last_n_chars(tmp, 11))
       {
+        std::string dns1, dns2;
+        ret_dns(link.back(), dns1);
+        ret_dns(tmp, dns2);
+
+        int server1 = tcp_ping(dns1.c_str(), 443, 2000);
+        int server2 = tcp_ping(dns2.c_str(), 443, 2000);
+        
+        if (server1 > server2)
+        {
+          link.pop_back();
+          link.push_back(tmp);
+        }
+        
+
         tmp = "";
         continue;
       }
