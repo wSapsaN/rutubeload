@@ -12,7 +12,7 @@ include_directories(include)
 
 project(${NPROJ})
 
-add_compile_options(-Wall -Wextra -Wpedantic -g)
+add_compile_options(-Wall -Wextra -Wpedantic)
 
 add_executable(${NPROJ} ${SOURCE_EXE})
 
