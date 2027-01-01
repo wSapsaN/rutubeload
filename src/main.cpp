@@ -88,7 +88,7 @@ void ret_dns(const std::string &link, std::string &dns)
   unsigned count_slesh = 0;
   bool dump_f = false;
   for (size_t i = 0; i < link.size(); i++)
-  { // https://river-1.rutube.ru/hls-vod/CRsn
+  {
     
     if (dump_f) {
       if (link[i] == '/') break;
@@ -223,6 +223,7 @@ void run(
 
   // int count_timeout = 0;
   int size_links = done_link.size();
+  if (filename != "file.ts") filename += ".ts";
   std::ofstream out(filename, std::ios::app);
   for (int i = 0; i < size_links; i++)
   {
@@ -274,7 +275,7 @@ int main(int argc, char* argv[])
       break;
     }
   }
-  
+
   if (link.empty())
   {
     fprintf(stderr, "Link is empty.\n");
