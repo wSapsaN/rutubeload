@@ -5,7 +5,7 @@ class UrlsSP {
   // Класс который работает с изначальной сылкой, её можно получить в "поделиться" 
 private:
   std::string head = "https://rutube.ru/api/play/options/"; 
-  std::string tail = "/?no_404=true";
+  std::string tail = "/?no_404=true&mq=all";
   std::string id_video;
 
 public:
